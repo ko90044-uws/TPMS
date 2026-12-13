@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPMS – Parking ciężarowy</title>
+<style>
+    * {
+        box-sizing: border-box
+    }
+
+    body {
+        font: 16px system-ui;
+        background: #f1f5f9;
+        color: #17283d;
+        margin: 0
+    }
+
+    header {
+        background: #18181b;
+        color: white;
+        padding: 24px 5%
+    }
+
+    header h1 {
+        margin: 0
+    }
+
+    main {
+        max-width: 1100px;
+        margin: auto;
+        padding: 24px
+    }
+
+    section {
+        background: white;
+        border: 1px solid #dce3eb;
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 18px
+    }
+
+    h2 {
+        font-size: 19px;
+        margin-top: 0
+    }
+
+    .stats,
+    .map {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px
+    }
+
+    .stat {
+        background: #f1f5f9;
+        padding: 16px;
+        border-radius: 8px
+    }
+
+    .stat b {
+        display: block;
+        font-size: 30px
+    }
+
+    .map {
+        grid-template-columns: repeat(15, 1fr)
+    }
+
+    button,
+    input {
+        font: inherit;
+        padding: 12px;
+        border-radius: 7px;
+        border: 1px solid #b9c5d2
+    }
+
+    button {
+        cursor: pointer;
+        background: #174b78;
+        color: white
+    }
+
+    button:hover {
+        filter: brightness(.93)
+    }
+
+    .spot {
+        background: #dcfce7;
+        color: #166534;
+        border-color: #86c69c;
+        min-height: 80px;
+        padding: 8px;
+        overflow-wrap: anywhere
+    }
+
+    .busy {
+        background: #fee2e2;
+        color: #991b1b;
+        border-color: #e8a0a0
+    }
+
+    .road {
+        text-align: center;
+        background: #e2e8f0;
+        padding: 12px;
+        margin: 12px 0;
+        color: #475569
+    }
+
+    form {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap
+    }
+
+    input {
+        flex: 1;
+        min-width: 180px
+    }
+
+    #msg {
+        min-height: 24px;
+        font-weight: 600
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse
+    }
+
+    td,
+    th {
+        text-align: left;
+        padding: 9px;
+        border-bottom: 1px solid #e2e8f0
+    }
+
+    .secondary {
+        background: white;
+        color: #174b78
+    }
+
+    small {
+        display: block;
+        margin-top: 6px
+    }
+
+    @media(max-width:700px) {
+        .map {
+            grid-template-columns: repeat(5, 1fr)
+        }
+
+        main {
+            padding: 12px
+        }
+    }
+    .stats { grid-template-columns: repeat(4, 1fr); }
+    .reserved { background: #fef3c7; color: #92400e; border-color: #eab308; }
+    select { font: inherit; padding: 12px; border-radius: 7px; border: 1px solid #b9c5d2; }
+    @media(max-width:700px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+<header>
+    <h1>Tecnologie Teleinformatyczne</h1>System automatycznego przydzielania miejsc parkingowych dla samochodów ciężarowych 
+</header>
+<main>
+    <section>
+        <div class="stats">
+            <div class="stat">Wszystkie<b>30</b></div>
+            <div class="stat">Wolne<b id="free"></b></div>
+            <div class="stat">Zajęte<b id="busy"></b></div>
+            <div class="stat">Zarezerwowane<b id="reserved"></b></div>
+        </div>
+    </section>
+    <section>
+        <h2>Rejestracja wjazdu</h2>
+        <form id="arrival"><input id="plate" placeholder="Numer rejestracyjny, np. WX 12345"
+                aria-label="Numer rejestracyjny" maxlength="15" required><button>Przydziel miejsce</button></form>
+        <p id="msg" role="status"></p>
+    </section>
+    <section>
+        <h2>Rezerwacja miejsca parkingowego</h2>
+        <form id="reservation">
+            <input id="reservePlate" placeholder="Numer rejestracyjny" aria-label="Numer rejestracyjny rezerwacji" maxlength="15" required>
+            <select id="reserveSpot" aria-label="Miejsce parkingowe" required></select>
+            <input id="reserveDate" type="datetime-local" aria-label="Planowany przyjazd" required>
+            <button>Zarezerwuj miejsce</button>
+        </form>
+        <p id="reserveMsg" role="status"></p>
+    </section>
+    <section>
+        <h2>Mapa parkingu</h2>
+        <p>Zielone – wolne | Żółte – zarezerwowane | Czerwone – zajęte. Kliknij zajęte miejsce, aby zarejestrować wyjazd, lub żółte, aby anulować rezerwację.</p>
+        <div id="map1" class="map"></div>
+        <div class="road">Droga przejazdowa</div>
+        <div id="map2" class="map"></div>
+    </section>
+    <section>
+        <h2>Historia operacji</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Data i czas</th>
+                    <th>Pojazd</th>
+                    <th>Miejsce</th>
+                    <th>Operacja</th>
+                </tr>
+            </thead>
+            <tbody id="history"></tbody>
+        </table>
+        <p><button class="secondary" id="reset">Przywróć dane demonstracyjne</button></p>
+    </section>
+</main>
+<script>
+    const key = 'tpms-demo-v1';
+    const $ = id => document.getElementById(id);
+    const fresh = () => ({
+        spots: Array.from({length: 30}, (_, i) => ({
+            id: 'A' + String(i + 1).padStart(2, '0'),
+            plate: ({0:'WX 12345',3:'PO 45678',12:'WA 98765'})[i] || '',
+            reservation: null
+        })), history: []
+    });
+    let state;
+    try { state = JSON.parse(localStorage.getItem(key)) || fresh(); }
+    catch { state = fresh(); }
+    const normalize = p => p.replace(/[ -]/g, '');
+    const readPlate = id => $(id).value.trim().toUpperCase().replace(/\s+/g, ' ');
+    const valid = p => /^[A-Z0-9 -]{3,15}$/.test(p) && /[A-Z0-9]/.test(p);
+    const same = (a,b) => normalize(a) === normalize(b);
+    const available = s => !s.plate && !s.reservation;
+    function save() {
+        try { localStorage.setItem(key, JSON.stringify(state)); }
+        catch { $('msg').textContent += ' Nie udało się zapisać danych.'; }
+    }
+    function log(s, type, plate = s.plate) {
+        state.history.unshift({time:new Date().toLocaleString('pl-PL'), plate, id:s.id, type});
+    }
+    function render() {
+        $('busy').textContent = state.spots.filter(s => s.plate).length;
+        $('reserved').textContent = state.spots.filter(s => s.reservation).length;
+        $('free').textContent = state.spots.filter(available).length;
+        $('map1').replaceChildren(); $('map2').replaceChildren();
+        const select = $('reserveSpot');
+        const previous = select.value;
+        select.replaceChildren(new Option('Wybierz wolne miejsce', ''));
+        state.spots.forEach((s,i) => {
+            if (available(s)) select.add(new Option(s.id,s.id));
+            const b = document.createElement('button');
+            b.className = 'spot' + (s.plate ? ' busy' : s.reservation ? ' reserved' : '');
+            b.textContent = s.id;
+            const t = document.createElement('small');
+            t.textContent = s.plate || (s.reservation ? s.reservation.plate : 'Wolne');
+            b.append(t);
+            if (s.reservation) {
+                const date = document.createElement('small');
+                date.textContent = new Date(s.reservation.date).toLocaleString('pl-PL');
+                b.append(date);
+            }
+            b.onclick = () => {
+                if (s.plate && confirm('Zarejestrować wyjazd ' + s.plate + '?')) {
+                    log(s,'Wyjazd'); s.plate = ''; $('msg').textContent = 'Zwolniono miejsce ' + s.id;
+                    save(); render();
+                } else if (s.reservation && confirm('Anulować rezerwację ' + s.reservation.plate + ' na ' + s.id + '?')) {
+                    log(s,'Anulowanie rezerwacji',s.reservation.plate); s.reservation = null;
+                    $('reserveMsg').textContent = 'Anulowano rezerwację ' + s.id; save(); render();
+                } else if (available(s)) { select.value = s.id; $('msg').textContent = 'Miejsce ' + s.id + ' jest wolne.'; }
+            };
+            $(i < 15 ? 'map1' : 'map2').append(b);
+        });
+        if (state.spots.some(s => s.id === previous && available(s))) select.value = previous;
+        $('history').replaceChildren();
+        state.history.forEach(h => {
+            const tr = document.createElement('tr');
+            [h.time,h.plate,h.id,h.type].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+            $('history').append(tr);
+        });
+    }
+    $('reservation').onsubmit = e => {
+        e.preventDefault();
+        const p = readPlate('reservePlate');
+        const date = $('reserveDate').value;
+        const msg = $('reserveMsg');
+        if (!valid(p)) { msg.textContent = 'Wpisz poprawny numer rejestracyjny.'; return; }
+        if (!date || !Number.isFinite(new Date(date).getTime()) || new Date(date) <= new Date()) { msg.textContent = 'Wybierz przyszłą datę przyjazdu.'; return; }
+        if (state.spots.some(s => same(s.plate,p) || (s.reservation && same(s.reservation.plate,p)))) { msg.textContent = 'Pojazd jest już na parkingu lub ma rezerwację.'; return; }
+        const s = state.spots.find(s => s.id === $('reserveSpot').value && available(s));
+        if (!s) { msg.textContent = 'Wybierz wolne miejsce.'; return; }
+        s.reservation = {plate:p,date}; log(s,'Rezerwacja',p);
+        msg.textContent = 'Zarezerwowano ' + s.id + ' dla ' + p;
+        e.target.reset(); save(); render();
+    };
+    $('arrival').onsubmit = e => {
+        e.preventDefault();
+        const p = readPlate('plate');
+        if (!valid(p)) { $('msg').textContent = 'Wpisz poprawny numer rejestracyjny.'; return; }
+        if (state.spots.some(s => same(s.plate,p))) { $('msg').textContent = 'Ten pojazd jest już na parkingu.'; return; }
+        const reserved = state.spots.find(s => s.reservation && same(s.reservation.plate,p));
+        const s = reserved || state.spots.find(available);
+        if (!s) { $('msg').textContent = 'Brak wolnych miejsc.'; return; }
+        s.plate = p; s.reservation = null; log(s,reserved ? 'Wjazd z rezerwacji' : 'Wjazd');
+        $('msg').textContent = 'Przydzielono miejsce ' + s.id + ' dla ' + p;
+        $('plate').value = ''; save(); render();
+    };
+    $('reset').onclick = () => {
+        if (confirm('Usunąć bieżące dane i przywrócić przykład?')) {
+            state = fresh(); $('msg').textContent = 'Przywrócono dane demonstracyjne.';
+            $('reserveMsg').textContent = ''; save(); render();
+        }
+    };
+    render();
+</script>
+
+</html>
